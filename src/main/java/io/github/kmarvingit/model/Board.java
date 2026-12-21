@@ -24,6 +24,8 @@ public final class Board {
 
   private final Map<Position, Player> stones;
 
+  public static final Position CASTLE_POSITION = new Position(2, 2);
+
   /**
    * Creates an empty board without any placed stones.
    */
