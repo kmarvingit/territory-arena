@@ -17,6 +17,7 @@ import java.util.random.RandomGenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,9 @@ class MonteCarloNodeTest {
   private GameState gameState;
   private RuleEngine ruleEngine;
   private RandomGenerator random;
+
+  private final MonteCarloTreeSearch search =
+      new MonteCarloTreeSearch(new RuleEngine(), new Random(42));
 
   @BeforeEach
   void setUp() {
@@ -811,5 +815,42 @@ class MonteCarloNodeTest {
     secondChild.backpropagate(finalState);
 
     assertSame(secondChild, root.selectBestChild());
+  }
+
+  @Test
+  void shouldSimulateUntilGameIsFinished() {
+    GameState initialState = GameState.initial();
+
+    GameState finalState = search.simulate(initialState);
+
+    assertTrue(finalState.isFinished());
+  }
+
+  @Test
+  void shouldNotModifyInitialState() {
+    GameState initialState = GameState.initial();
+    int initialMoveNumber = initialState.moveNumber();
+
+    search.simulate(initialState);
+
+    assertEquals(initialMoveNumber, initialState.moveNumber());
+    assertFalse(initialState.isFinished());
+  }
+
+  @Test
+  void shouldProduceReproducibleSimulationWithSameSeed() {
+    MonteCarloTreeSearch firstSearch =
+        new MonteCarloTreeSearch(new RuleEngine(), new Random(42));
+
+    MonteCarloTreeSearch secondSearch =
+        new MonteCarloTreeSearch(new RuleEngine(), new Random(42));
+
+    GameState initialState = GameState.initial();
+
+    GameState firstResult = firstSearch.simulate(initialState);
+    GameState secondResult = secondSearch.simulate(initialState);
+
+    assertEquals(firstResult.blue().score(), secondResult.blue().score());
+    assertEquals(firstResult.orange().score(), secondResult.orange().score());
   }
 }
