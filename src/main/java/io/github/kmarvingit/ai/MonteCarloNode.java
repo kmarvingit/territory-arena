@@ -1,14 +1,20 @@
 package io.github.kmarvingit.ai;
 
 import io.github.kmarvingit.engine.LegalMoveGenerator;
+import io.github.kmarvingit.engine.MoveError;
+import io.github.kmarvingit.engine.MoveValidator;
 import io.github.kmarvingit.engine.RuleEngine;
 import io.github.kmarvingit.model.GameState;
 import io.github.kmarvingit.model.Move;
+import io.github.kmarvingit.model.Player;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.random.RandomGenerator;
+
+import static io.github.kmarvingit.engine.MoveValidator.validate;
 
 /**
  * Represents a single node in a Monte Carlo search tree.
@@ -40,8 +46,8 @@ public final class MonteCarloNode {
    * Creates a node representing the state after a move.
    *
    * @param parent the parent node, or null for the root
-   * @param state the game state represented by this node
-   * @param move the move leading to this node, or null for the root
+   * @param state  the game state represented by this node
+   * @param move   the move leading to this node, or null for the root
    */
   public MonteCarloNode(MonteCarloNode parent, GameState state, Move move) {
     this.state = Objects.requireNonNull(state, "Game state must not be null");
@@ -119,13 +125,58 @@ public final class MonteCarloNode {
     Objects.requireNonNull(random, "Random generator must not be null.");
     int randomIndex = random.nextInt(untriedMoves.size());
 
-    GameState newGameState  = ruleEngine.apply(state, untriedMoves.get(randomIndex));
+    GameState newGameState = ruleEngine.apply(state, untriedMoves.get(randomIndex));
 
     MonteCarloNode newNode = new MonteCarloNode(this, newGameState, untriedMoves.get(randomIndex));
     untriedMoves.remove(randomIndex);
 
     children.add(newNode);
     return newNode;
+  }
+
+  /**
+   * Propagates the simulation result from this node up to the root.
+   * Each node receives a reward from the perspective of the player
+   * who performed the move leading to that node.
+   *
+   * A win awards 1.0, a draw awards 0.5 and a loss awards 0.0.
+   * The root node only tracks the number of visits.
+   *
+   * @param finalState the final game state of the simulation
+   * @throws NullPointerException if the final state is null
+   * @throws IllegalArgumentException if the game is not finished
+   */
+  public void backpropagate(GameState finalState) {
+    Objects.requireNonNull(finalState, "Final state must not be null");
+
+    if (!finalState.isFinished()) {
+      throw new IllegalArgumentException("Game must be finished");
+    }
+
+    visits++;
+
+    // Stop recursion at the root, which has no incoming move.
+    if (isRoot()) {
+      return;
+    }
+
+    // Determine the scores from the perspective of the player
+    // who performed the move leading to this node.
+    Player player = move.player();
+    Player opponent = player == Player.BLUE ? Player.ORANGE : Player.BLUE;
+
+    int ownScore = finalState.playerState(player).score();
+    int opponentScore = finalState.playerState(opponent).score();
+
+    // Accumulate the reward based on the simulation outcome.
+    if (ownScore > opponentScore) {
+      totalReward += 1.0;
+    } else if (ownScore == opponentScore) {
+      totalReward += 0.5;
+    }
+
+    // Propagate the same simulation result to the parent node.
+    parent.backpropagate(finalState);
   }
 
 }

@@ -412,4 +412,282 @@ class MonteCarloNodeTest {
 
     return state;
   }
+
+
+  // Backpropagation
+
+  @Test
+  void shouldIncrementVisitsDuringBackpropagation() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    child.backpropagate(finalState);
+
+    // Assert
+    assertThat(child.getVisits()).isEqualTo(1);
+    assertThat(root.getVisits()).isEqualTo(1);
+  }
+
+  @Test
+  void shouldAwardFullRewardForWin() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    child.backpropagate(finalState);
+
+    // Assert
+    assertThat(child.getMove().player()).isEqualTo(Player.BLUE);
+    assertThat(child.getVisits()).isEqualTo(1);
+    assertThat(child.getTotalReward()).isEqualTo(1.0);
+  }
+
+  @Test
+  void shouldAwardHalfRewardForDraw() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+    GameState finalState = createFinishedGameState();
+
+    assertThat(finalState.blue().score())
+        .isEqualTo(finalState.orange().score());
+
+    // Act
+    child.backpropagate(finalState);
+
+    // Assert
+    assertThat(child.getVisits()).isEqualTo(1);
+    assertThat(child.getTotalReward()).isEqualTo(0.5);
+  }
+
+  @Test
+  void shouldAwardNoRewardForLoss() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+    GameState finalState = createOrangeWinningState();
+
+    // Act
+    child.backpropagate(finalState);
+
+    // Assert
+    assertThat(child.getMove().player()).isEqualTo(Player.BLUE);
+    assertThat(child.getVisits()).isEqualTo(1);
+    assertThat(child.getTotalReward()).isZero();
+  }
+
+  @Test
+  void shouldPropagateResultToAllAncestors() {
+    // Arrange
+    RandomGenerator generator = firstMoveRandom();
+
+    MonteCarloNode child = root.expand(ruleEngine, generator);
+    MonteCarloNode grandchild = child.expand(ruleEngine, generator);
+    MonteCarloNode leaf = grandchild.expand(ruleEngine, generator);
+
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    leaf.backpropagate(finalState);
+
+    // Assert
+    assertThat(leaf.getVisits()).isEqualTo(1);
+    assertThat(grandchild.getVisits()).isEqualTo(1);
+    assertThat(child.getVisits()).isEqualTo(1);
+    assertThat(root.getVisits()).isEqualTo(1);
+
+    // Blue wins, Orange loses.
+    assertThat(leaf.getTotalReward()).isEqualTo(1.0);
+    assertThat(grandchild.getTotalReward()).isZero();
+    assertThat(child.getTotalReward()).isEqualTo(1.0);
+    assertThat(root.getTotalReward()).isZero();
+  }
+
+  @Test
+  void shouldEvaluateRewardFromPerspectiveOfOrangePlayer() {
+    // Arrange
+    RandomGenerator generator = firstMoveRandom();
+
+    MonteCarloNode blueNode = root.expand(ruleEngine, generator);
+    MonteCarloNode orangeNode = blueNode.expand(ruleEngine, generator);
+
+    GameState finalState = createOrangeWinningState();
+
+    // Act
+    orangeNode.backpropagate(finalState);
+
+    // Assert
+    assertThat(orangeNode.getMove().player()).isEqualTo(Player.ORANGE);
+    assertThat(orangeNode.getTotalReward()).isEqualTo(1.0);
+
+    assertThat(blueNode.getMove().player()).isEqualTo(Player.BLUE);
+    assertThat(blueNode.getTotalReward()).isZero();
+
+    assertThat(root.getVisits()).isEqualTo(1);
+  }
+
+  @Test
+  void shouldAccumulateRewardsAcrossSimulations() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+
+    GameState blueWin = createBlueWinningState();
+    GameState orangeWin = createOrangeWinningState();
+    GameState draw = createFinishedGameState();
+
+    // Act
+    child.backpropagate(blueWin);
+    child.backpropagate(orangeWin);
+    child.backpropagate(draw);
+    child.backpropagate(blueWin);
+
+    // Assert
+    // Two wins, one loss and one draw.
+    assertThat(child.getVisits()).isEqualTo(4);
+    assertThat(child.getTotalReward()).isEqualTo(2.5);
+
+    assertThat(root.getVisits()).isEqualTo(4);
+    assertThat(root.getTotalReward()).isZero();
+  }
+
+  @Test
+  void shouldNotUpdateUnvisitedBranches() {
+    // Arrange
+    RandomGenerator generator = firstMoveRandom();
+
+    MonteCarloNode firstChild = root.expand(ruleEngine, generator);
+    MonteCarloNode secondChild = root.expand(ruleEngine, generator);
+
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    firstChild.backpropagate(finalState);
+
+    // Assert
+    assertThat(firstChild.getVisits()).isEqualTo(1);
+    assertThat(firstChild.getTotalReward()).isEqualTo(1.0);
+
+    assertThat(secondChild.getVisits()).isZero();
+    assertThat(secondChild.getTotalReward()).isZero();
+
+    assertThat(root.getVisits()).isEqualTo(1);
+  }
+
+  @Test
+  void shouldOnlyIncrementVisitsAtRoot() {
+    // Arrange
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    root.backpropagate(finalState);
+
+    // Assert
+    assertThat(root.getVisits()).isEqualTo(1);
+    assertThat(root.getTotalReward()).isZero();
+  }
+
+  @Test
+  void shouldNotModifyNodeGameStateDuringBackpropagation() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, firstMoveRandom());
+    GameState originalState = child.getState();
+    GameState finalState = createBlueWinningState();
+
+    // Act
+    child.backpropagate(finalState);
+
+    // Assert
+    assertThat(child.getState()).isSameAs(originalState);
+    assertThat(child.getState().moveNumber()).isEqualTo(1);
+    assertThat(child.getState().isFinished()).isFalse();
+    assertThat(child.getChildren()).isEmpty();
+    assertThat(child.getUntriedMoves()).hasSize(23);
+  }
+
+  @Test
+  void shouldRejectUnfinishedGameStateDuringBackpropagation() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, random);
+
+    // Act & Assert
+    assertThatThrownBy(() -> child.backpropagate(gameState))
+        .isInstanceOf(IllegalArgumentException.class);
+
+    assertThat(child.getVisits()).isZero();
+    assertThat(child.getTotalReward()).isZero();
+    assertThat(root.getVisits()).isZero();
+  }
+
+  @Test
+  void shouldRejectNullFinalStateDuringBackpropagation() {
+    // Arrange
+    MonteCarloNode child = root.expand(ruleEngine, random);
+
+    // Act & Assert
+    assertThatThrownBy(() -> child.backpropagate(null))
+        .isInstanceOf(NullPointerException.class);
+
+    assertThat(child.getVisits()).isZero();
+    assertThat(root.getVisits()).isZero();
+  }
+
+  /**
+   * Returns a deterministic generator that always selects
+   * the first available move during expansion.
+   */
+  private RandomGenerator firstMoveRandom() {
+    return new Random(42L) {
+      @Override
+      public int nextInt(int bound) {
+        if (bound <= 0) {
+          throw new IllegalArgumentException("Bound must be positive");
+        }
+
+        return 0;
+      }
+    };
+  }
+
+  /**
+   * Creates a completed game in which Blue wins.
+   */
+  private GameState createBlueWinningState() {
+    GameState state = playGameWithSwappedMoves(20);
+
+    assertThat(state.blue().score())
+        .isGreaterThan(state.orange().score());
+
+    return state;
+  }
+
+  /**
+   * Creates a completed game in which Orange wins.
+   */
+  private GameState createOrangeWinningState() {
+    GameState state = playGameWithSwappedMoves(2);
+
+    assertThat(state.orange().score())
+        .isGreaterThan(state.blue().score());
+
+    return state;
+  }
+
+  /**
+   * Plays a complete game in row-major order, swapping two
+   * consecutive placements to produce different game outcomes.
+   */
+  private GameState playGameWithSwappedMoves(int swapIndex) {
+    GameState state = GameState.initial();
+
+    for (int turn = 0; turn < 24; turn++) {
+      List<Move> legalMoves = LegalMoveGenerator.generate(state);
+
+      int index = turn == swapIndex ? 1 : 0;
+
+      state = ruleEngine.apply(state, legalMoves.get(index));
+    }
+
+    return state;
+  }
 }
