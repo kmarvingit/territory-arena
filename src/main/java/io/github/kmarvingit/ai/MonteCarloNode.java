@@ -204,4 +204,28 @@ public final class MonteCarloNode {
 
     return exploitation + exploration;
   }
+
+  /**
+   * Selects the child with the highest UCT value.
+   */
+  public MonteCarloNode selectBestChild() {
+    if (children.isEmpty()) {
+      throw new IllegalStateException("Node has no children");
+    }
+
+    MonteCarloNode currentBest = children.getFirst();
+    double bestUct = currentBest.calculateUct();
+
+    for (MonteCarloNode child : children) {
+      double uct = child.calculateUct();
+
+      if (uct > bestUct) {
+        currentBest = child;
+        bestUct = uct;
+      }
+    }
+
+    return currentBest;
+  }
+
 }

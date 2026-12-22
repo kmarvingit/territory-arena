@@ -17,6 +17,7 @@ import java.util.random.RandomGenerator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -766,5 +767,49 @@ class MonteCarloNodeTest {
     assertTrue(
         firstChild.calculateUct() > secondChild.calculateUct()
     );
+  }
+
+  @Test
+  void shouldRejectSelectionWithoutChildren() {
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+
+    assertThrows(
+        IllegalStateException.class,
+        root::selectBestChild
+    );
+  }
+
+  @Test
+  void shouldSelectUnvisitedChild() {
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+    RuleEngine ruleEngine = new RuleEngine();
+    Random random = new Random(42);
+
+    MonteCarloNode firstChild = root.expand(ruleEngine, random);
+    MonteCarloNode secondChild = root.expand(ruleEngine, random);
+
+    firstChild.backpropagate(createBlueWinningState());
+
+    assertSame(secondChild, root.selectBestChild());
+  }
+
+  @Test
+  void shouldSelectChildWithHighestUctValue() {
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+    RuleEngine ruleEngine = new RuleEngine();
+    Random random = new Random(42);
+
+    MonteCarloNode firstChild = root.expand(ruleEngine, random);
+    MonteCarloNode secondChild = root.expand(ruleEngine, random);
+
+    GameState finalState = createBlueWinningState();
+
+    for (int i = 0; i < 5; i++) {
+      firstChild.backpropagate(finalState);
+    }
+
+    secondChild.backpropagate(finalState);
+
+    assertSame(secondChild, root.selectBestChild());
   }
 }
