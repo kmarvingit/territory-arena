@@ -16,6 +16,9 @@ import java.util.random.RandomGenerator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MonteCarloNodeTest {
 
@@ -689,5 +692,79 @@ class MonteCarloNodeTest {
     }
 
     return state;
+  }
+
+  @Test
+  void shouldRejectUctCalculationForRootNode() {
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+
+    assertThrows(
+        IllegalStateException.class,
+        root::calculateUct
+    );
+  }
+
+  @Test
+  void shouldReturnPositiveInfinityForUnvisitedNode() {
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+    MonteCarloNode child = root.expand(
+        new RuleEngine(), new Random(42)
+    );
+
+    assertEquals(
+        Double.POSITIVE_INFINITY,
+        child.calculateUct()
+    );
+  }
+
+  @Test
+  void shouldCalculateCorrectUctValue() {
+    // Arrange
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+    MonteCarloNode child = root.expand(
+        new RuleEngine(), new Random(42)
+    );
+
+    GameState blueWin = createBlueWinningState();
+    GameState orangeWin = createOrangeWinningState();
+
+    child.backpropagate(blueWin);
+    child.backpropagate(orangeWin);
+
+    // Increase the parent's visit count to 10.
+    for (int i = 0; i < 8; i++) {
+      root.backpropagate(blueWin);
+    }
+
+    // Act
+    double uct = child.calculateUct();
+
+    // Assert
+    assertEquals(2.017427129, uct, 0.000001);
+  }
+
+  @Test
+  void shouldPreferLessVisitedNodeWithEqualAverageReward() {
+    // Arrange
+    MonteCarloNode root = new MonteCarloNode(GameState.initial());
+
+    RuleEngine ruleEngine = new RuleEngine();
+    Random random = new Random(42);
+
+    MonteCarloNode firstChild = root.expand(ruleEngine, random);
+    MonteCarloNode secondChild = root.expand(ruleEngine, random);
+
+    GameState finalState = createBlueWinningState();
+
+    firstChild.backpropagate(finalState);
+
+    for (int i = 0; i < 5; i++) {
+      secondChild.backpropagate(finalState);
+    }
+
+    // Act & Assert
+    assertTrue(
+        firstChild.calculateUct() > secondChild.calculateUct()
+    );
   }
 }

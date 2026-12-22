@@ -138,12 +138,12 @@ public final class MonteCarloNode {
    * Propagates the simulation result from this node up to the root.
    * Each node receives a reward from the perspective of the player
    * who performed the move leading to that node.
-   *
+   * <p>
    * A win awards 1.0, a draw awards 0.5 and a loss awards 0.0.
    * The root node only tracks the number of visits.
    *
    * @param finalState the final game state of the simulation
-   * @throws NullPointerException if the final state is null
+   * @throws NullPointerException     if the final state is null
    * @throws IllegalArgumentException if the game is not finished
    */
   public void backpropagate(GameState finalState) {
@@ -179,4 +179,29 @@ public final class MonteCarloNode {
     parent.backpropagate(finalState);
   }
 
+  /**
+   * Calculates the UCT value of this node by balancing
+   * exploitation and exploration.
+   *
+   * @return the UCT value, or positive infinity if unvisited
+   * @throws IllegalStateException if this node is the root
+   */
+  public double calculateUct() {
+    if (isRoot()) {
+      throw new IllegalStateException(
+          "Cannot calculate UCT for the root node"
+      );
+    }
+
+    if (visits == 0) {
+      return Double.POSITIVE_INFINITY;
+    }
+
+    double exploitation = totalReward / visits;
+
+    double exploration =
+        Math.sqrt(2.0 * Math.log(parent.visits) / visits);
+
+    return exploitation + exploration;
+  }
 }
